@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>アンコールのささやき</title>
+<meta name="claude:search" content="A walk-through AR guide prototype for Angkor Wat. Drag to look around a drawn dawn scene of the temple, tap floating markers and hear ten short stories in Japanese, English or Khmer, with a stamp for each. A map shows where you are. On a normal web address it also uses GPS, compass and camera, passes photos to an app you choose, and shows free photos from Wikimedia Commons. Audio guide, travel app, augmented reality tour.">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon.png"><link rel="icon" href="/icon.png"><meta name="theme-color" content="#3b0f1d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap">
+<style>
+:root{color-scheme:dark;--deep:#3b0f1d;--mid:#5e1a2b;--ink:#fff1e6;--soft:#f0c3b4;--gold:#ffc42e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--deep);color:var(--ink);font:16px/1.65 "Kantumruy Pro","Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{height:100%;display:flex;flex-direction:column;position:relative}
+</style></head><body><div class="app">
+<style>
+header{display:flex;align-items:center;gap:8px;padding:6px 16px}
+h1{font-size:18px;font-weight:900;margin:0;flex:1;line-height:1.2}
+.lang{display:flex}
+.lang button{padding:0 10px;font-size:14px;border-radius:22px}
+.lang [aria-pressed=true]{background:var(--ink);color:var(--deep);font-weight:700}
+.view{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;background:#f08a6c}
+.view canvas,.view video{position:absolute;inset:0;width:100%;height:100%;display:block}
+.view video{object-fit:cover}
+#marks button{position:absolute;left:0;top:0;padding:4px 12px 4px 4px;border-radius:26px;background:#3b0f1de6;display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.2;text-align:left;white-space:nowrap;will-change:transform}
+#marks svg{width:38px;height:38px;flex:none}
+#marks small{display:block;font-size:13px;color:var(--gold)}
+#marks .near{background:var(--gold);color:var(--deep)}#marks .near small{color:var(--deep)}
+#ghost{position:absolute;left:0;top:0;pointer-events:none;color:var(--gold)}
+#ghost svg{width:100%;display:block;animation:rise 1s ease-out,float 5s ease-in-out 1s infinite}
+@keyframes rise{from{opacity:0;transform:translateY(40px) scale(.7)}}
+@keyframes float{50%{transform:translateY(-10px)}}
+.dir{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#3b0f1dcc;border-radius:20px;padding:2px 14px;font-size:14px;pointer-events:none;white-space:nowrap}
+#map{position:absolute;inset:0;background:#8f3440;touch-action:manipulation;cursor:default}
+#map svg{width:100%;height:100%;display:block}#map g[data-i]{cursor:pointer}
+#map button{position:absolute;left:12px;top:8px;background:var(--deep);border-radius:22px;padding:0 16px;font-size:14px}
+.tools{position:absolute;right:12px;bottom:10px;display:flex;gap:8px}
+.tools button{background:var(--deep);border-radius:24px;padding:0 18px;min-height:48px;font-weight:700;font-size:15px;box-shadow:0 0 0 2px #fff1e633}
+.tools #bPic{background:var(--gold);color:var(--deep)}
+.shot{width:100%;max-height:34vh;object-fit:contain;border-radius:12px;background:#000;display:block;margin:0 0 10px}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}.pics figure{margin:0}.pics img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--mid);display:block}.pics figcaption{font-size:13px;line-height:1.4;color:var(--soft);margin-top:4px;overflow-wrap:anywhere}
+.wait{height:6px;border-radius:3px;background:var(--mid);overflow:hidden}.wait i{display:block;height:100%;width:40%;background:var(--gold);animation:w 1.2s ease-in-out infinite alternate}@keyframes w{to{transform:translateX(150%)}}
+#msg{position:absolute;z-index:2;left:16px;right:16px;bottom:68px;background:var(--ink);color:var(--deep);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.5}
+svg.a{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<header><h1 id="name">アンコールのささやき</h1><div class="lang" id="lang" role="group" aria-label="Language"></div></header>
+<div class="view" id="view"><video id="cam" playsinline muted hidden></video><canvas id="cv"></canvas><div id="ghost"></div><div id="marks"></div><div class="dir" id="dir"></div><div id="map" hidden></div><div class="tools"><button id="bMap"></button><button id="bPic"></button></div><div id="msg" role="status" hidden></div></div><input id="pic" type="file" accept="image/*" capture="environment" hidden>
+<style>
+.route{display:flex;overflow-x:auto;gap:4px;padding:8px 12px;background:var(--mid);scrollbar-width:none}
+.route button{flex:none;width:48px;height:48px;padding:4px;border-radius:50%;color:var(--soft)}
+.route svg{width:100%;height:100%;display:block}
+.route .got{color:var(--gold)}
+.route [aria-current=true]{background:var(--deep);box-shadow:inset 0 0 0 2px var(--gold)}
+.sheet{background:var(--deep);padding:14px 16px max(14px,env(safe-area-inset-bottom));overflow-y:auto;max-height:56%}
+.sheet>div{max-width:680px;margin:auto}
+h2{font-size:22px;line-height:1.3;margin:2px 0 4px;font-weight:900}
+.where{font-size:14px;color:var(--soft);margin:0}
+.sheet p{margin:8px 0}
+.find{background:var(--mid);border-radius:12px;padding:10px 14px}
+.find b{color:var(--gold);display:block}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.go{background:var(--gold);color:var(--deep);font-weight:700;border-radius:24px;padding:8px 20px;flex:1 1 auto}
+.sec{border-radius:24px;padding:8px 18px;box-shadow:inset 0 0 0 2px var(--soft)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--soft)}
+.foot button{text-decoration:underline;text-underline-offset:3px;padding:0}
+.sheet li{margin:4px 0;font-size:14px}.sheet ul{padding-left:20px;margin:6px 0}.sheet a{color:var(--gold);overflow-wrap:anywhere}
+@media(min-width:900px){.app{display:grid;grid-template:auto 1fr auto/1fr 400px}header{grid-column:1/3}.view{grid-row:2/4}.route{flex-wrap:wrap}.sheet{max-height:none}}
+@media(min-width:900px){.route{grid-column:2;grid-row:2;align-self:start}.sheet{grid-column:2;grid-row:3;height:calc(100vh - 190px)}}
+</style>
+<nav class="route" id="route"></nav>
+<section class="sheet" id="sheet" aria-live="polite"></section>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i);
+// Temple centre. Every spot is metres east (x) and north (y) of it: worked out from published dimensions, NOT surveyed on site.
+const C={lat:13.41247,lon:103.86699}, MLAT=110640, MLON=108300;
+const UI={
+ja:{name:'アンコールのささやき',walk:'ここへ歩く',hear:'話を聞く',voice:'声で聞く',stop:'声を止める',next:'次の話へ',find:'さがしてみよう',got:n=>`集めた話 ${n} / 10`,about:'このアプリについて',back:'もどる',real:'GPSとカメラで使う',home:'おためしにもどる',drag:'指でなぞると、まわりを見渡せます',m:'m',here:'ここ！',kind:{f:'記録に残る話',l:'言い伝え',t:'学者の説'},dirs:['北','北東','東','南東','南','南西','西','北西'],
+ noframe:'このページの中では、GPSとカメラは使えません。ふつうのネット上の住所（URL）に置くと使えます。',nogps:'場所がわかりませんでした。スマホの設定で、位置情報を許可してください。',far:km=>`今はアンコールワットから約${km}km。練習用に、今いる場所を「お寺の入口」にしました。`,ok:a=>`場所がわかりました（ズレは約${a}m）`,nocam:'カメラは使えないので、絵の景色で案内します。',
+ a1:'アンコールワットを歩きながら、その場所の話を聞くアプリの試作品です。',a2:'場所の印は、本に載っている大きさから計算した「だいたい」の位置です。現地での確認はまだです。景色の絵も、形を簡単にしています。',a3:'クメール語は、カンボジアの方の確認がまだです。',src:'話の出どころ',map:'地図',mapx:'景色',pic:'写真で聞く',all:'全体を見る',inn:'お寺の中を見る',you:'あなた',hall:'お寺の中',pics:'みんなの写真',load:'写真をさがしています…',none:'ここの写真は見つかりませんでした。',how:'この写真を、スマホに入っているアプリ（Googleレンズ、ChatGPT、Claudeなど）に渡すと、説明してくれます。質問の文も一緒に送ります。',send:'アプリを選んで聞く',q:n=>`${n?'アンコールワットの「'+n+'」の近くで撮りました。':''}この写真に写っているものは何ですか？子どもにもわかる言葉で、面白い話も教えてください。自信がない時は、そう言ってください。`,noshare:'このスマホでは、写真を渡せませんでした。スマホのブラウザ（SafariやChrome）で開いてください。',priv:'写真は、選んだアプリだけに渡ります。このアプリには残りません。',err:'うまくいきませんでした。電波のある所で、もう一度ためしてください。',again:'もう一度とる',arr:n=>`「${n}」に着きました`},
+en:{name:'Angkor Whispers',walk:'Walk here',hear:'Hear the story',voice:'Read aloud',stop:'Stop',next:'Next story',find:'Now look for',got:n=>`${n} of 10 stories`,about:'About this app',back:'Back',real:'Use GPS and camera',home:'Back to home tour',drag:'Drag to look around',m:'m',here:'Here!',kind:{f:'On record',l:'Local legend',t:'Scholars’ theory'},dirs:['N','NE','E','SE','S','SW','W','NW'],
+ noframe:'GPS and camera are not allowed inside this page. They work once the app is on its own web address.',nogps:'We could not find your location. Please allow location in your phone settings.',far:km=>`You are about ${km} km from Angkor Wat. For practice, this spot is now the temple entrance.`,ok:a=>`Found you (within about ${a} m)`,nocam:'No camera here, so we will guide you with the drawn view.',
+ a1:'A prototype that tells you the story of the spot you are standing on at Angkor Wat.',a2:'Marker positions are estimates worked out from published dimensions and have not been checked on site. The scenery is simplified.',a3:'The Khmer text still needs checking by a native speaker.',src:'Where the stories come from',map:'Map',mapx:'View',pic:'Ask with a photo',all:'Whole site',inn:'Inside the temple',you:'You',hall:'Temple',pics:'Photos by others',load:'Finding photos…',none:'No photos found here.',how:'Pass this photo to an app you already have, such as Google Lens, ChatGPT or Claude, and it will explain it. We add the question for you.',send:'Choose an app to ask',q:n=>`${n?'I took this at Angkor Wat, near: '+n+'. ':''}What is in this photo? Explain it simply and tell me something surprising that is true. If you are not sure, say so.`,noshare:'This phone could not pass the photo on. Please open the app in Safari or Chrome.',priv:'The photo goes only to the app you choose. Nothing is kept here.',err:'That did not work. Please try again where you have signal.',again:'Take another',arr:n=>`You have reached: ${n}`},
+km:{name:'សំឡេងខ្សឹបអង្គរ',walk:'ដើរទៅទីនេះ',hear:'ស្តាប់រឿង',voice:'អានឱ្យស្តាប់',stop:'ឈប់',next:'រឿងបន្ទាប់',find:'សាករកមើល',got:n=>`រឿង ${n} / 10`,about:'អំពីកម្មវិធីនេះ',back:'ត្រឡប់',real:'ប្រើ GPS និងកាមេរ៉ា',home:'ត្រឡប់ទៅការសាកល្បង',drag:'អូសដើម្បីមើលជុំវិញ',m:'ម',here:'ទីនេះ!',kind:{f:'មានកំណត់ត្រា',l:'រឿងតំណាល',t:'ទ្រឹស្តីអ្នកប្រាជ្ញ'},dirs:['ជើង','ឦសាន','កើត','អាគ្នេយ៍','ត្បូង','និរតី','លិច','ពាយ័ព្យ'],
+ noframe:'មិនអាចប្រើ GPS និងកាមេរ៉ានៅក្នុងទំព័រនេះទេ។',nogps:'រកទីតាំងមិនឃើញ។ សូមអនុញ្ញាតទីតាំងក្នុងការកំណត់ទូរសព្ទ។',far:km=>`អ្នកនៅឆ្ងាយពីអង្គរវត្តប្រហែល ${km} គ.ម។ សម្រាប់សាកល្បង ទីនេះក្លាយជាច្រកចូល។`,ok:a=>`រកឃើញទីតាំង (ប្រហែល ${a} ម)`,nocam:'មិនអាចប្រើកាមេរ៉ាបានទេ។',
+ a1:'នេះជាគំរូកម្មវិធីនិទានរឿងនៅអង្គរវត្ត។',a2:'ទីតាំងជាការប៉ាន់ស្មាន មិនទាន់បានពិនិត្យនៅទីកន្លែងទេ។',a3:'អត្ថបទខ្មែរត្រូវការអ្នកជំនាញភាសាពិនិត្យ។',src:'ប្រភព',map:'ផែនទី',mapx:'ទិដ្ឋភាព',pic:'សួរដោយរូបថត',all:'មើលទាំងអស់',inn:'ខាងក្នុងប្រាសាទ',you:'អ្នក',hall:'ប្រាសាទ',pics:'រូបថតពីអ្នកដទៃ',load:'កំពុងរករូបថត…',none:'រកមិនឃើញរូបថតនៅទីនេះទេ។',how:'ផ្ញើរូបថតនេះទៅកម្មវិធីក្នុងទូរសព្ទរបស់អ្នក ដូចជា Google Lens, ChatGPT ឬ Claude ដើម្បីឱ្យពន្យល់។',send:'ជ្រើសកម្មវិធីដើម្បីសួរ',q:n=>`${n?'ថតនៅអង្គរវត្ត ជិត '+n+'។ ':''}តើមានអ្វីក្នុងរូបថតនេះ? សូមពន្យល់ឱ្យងាយយល់។ បើមិនប្រាកដ សូមប្រាប់។`,noshare:'ទូរសព្ទនេះមិនអាចផ្ញើរូបថតបានទេ។',priv:'រូបថតទៅតែកម្មវិធីដែលអ្នកជ្រើសប៉ុណ្ណោះ។',err:'មិនបានជោគជ័យទេ។ សូមសាកម្តងទៀត។',again:'ថតម្តងទៀត',arr:n=>`អ្នកបានមកដល់ ${n}`}};
+// v = viewpoint for the home tour [x,y,heading]; r = indoors
+const S=[
+{id:'sea',x:-730,y:0,v:[-745,0,90],k:'t',
+ ja:['お堀の前','この水は「世界の海」','橋の前に立ったあなたは今、世界のいちばん外にいます。お堀は海、まん中の塔は神さまが住む山。お寺まるごとで宇宙の形を作った、と考えられています。\n橋を一歩進むたびに、人間の国から神さまの国へ近づきます。お堀の幅は約190メートル。海を渡るつもりで歩いてください。','橋の手すり。頭がいくつもあるヘビ「ナーガ」が、神さまの国への道を守っています。'],
+ en:['At the moat','This water is the ocean at the edge of the world','Right now you are standing outside the universe. The moat is the ocean, and the middle tower is the mountain where the gods live. The whole temple is thought to be a model of the cosmos.\nEach step across takes you from the human world toward theirs. The moat is about 190 metres wide, so cross it like a sea.','The handrail. A many-headed serpent, the naga, guards the road to the gods.'],
+ km:['មាត់គូទឹក','ទឹកនេះតំណាងឱ្យមហាសមុទ្រ','គូទឹកតំណាងឱ្យមហាសមុទ្រ ហើយប្រាង្គកណ្តាលតំណាងឱ្យភ្នំព្រះសុមេរុ ជាលំនៅរបស់ទេវតា។ ពេលអ្នកដើរឆ្លងស្ពាន អ្នកកំពុងដើរពីពិភពមនុស្សទៅពិភពទេវតា។','បង្កាន់ដៃស្ពានរាងនាគមានក្បាលច្រើន។']},
+{id:'arms',x:-510,y:-17,v:[-560,-14,92],k:'f',
+ ja:['西の門','8本の腕を持つ、門の主','門の右側の塔に、背の高い神さまが立っています。名前は「タ・リーチ」。高さは約3.25メートル、ひとつの石から彫り出されました。\nもとはヒンドゥー教の神ヴィシュヌ。昔はお寺のいちばん奥、中央の塔にいたのかもしれません。引っ越した神さまは、今も地元の人にお参りされています。','腕の数。本当に8本あるか、数えてみてください。'],
+ en:['The west gate','The eight-armed lord of the gate','In the right-hand tower stands a giant called Ta Reach, about 3.25 metres tall and cut from a single stone.\nHe began as the Hindu god Vishnu, and may once have stood in the very heart of the temple. The god moved house, and local people still come to pray to him.','His arms. Are there really eight? Count them.'],
+ km:['ខ្លោងទ្វារខាងលិច','តារាជ្យ មានព្រះហស្តប្រាំបី','នៅប្រាង្គខាងស្តាំ មានរូបតារាជ្យ កម្ពស់ប្រហែល ៣,២៥ ម៉ែត្រ ឆ្លាក់ពីថ្មតែមួយដុំ។ ដើមឡើយជាព្រះវិស្ណុ ហើយអាចធ្លាប់តាំងនៅប្រាង្គកណ្តាល។','រាប់ព្រះហស្ត តើមានប្រាំបីមែនឬ?']},
+{id:'smile',x:-498,y:-45,v:[-465,-30,262],k:'f',
+ ja:['門の裏がわ','歯を見せて笑う、ふしぎな女神','お寺の壁には、1,796人をこえる女神が彫られています。ほとんどが口を閉じて、すまし顔。\nところが、歯を見せている女神が2人だけいる、という調査があります。なぜ笑ったのか、理由はわかっていません。彫った人のいたずらだったのでしょうか？','門の裏の壁で、歯を見せた笑顔をさがしてください。石にはさわらず、目だけで。'],
+ en:['Behind the gate','The goddess who shows her teeth','More than 1,796 goddesses are carved on these walls, nearly all with calm, closed lips.\nBut one survey found just two who show their teeth. Nobody knows why. Was a sculptor having a joke?','A toothy grin on the wall behind the gate. Eyes only, please don’t touch the stone.'],
+ km:['ខាងក្រោយខ្លោងទ្វារ','ទេវតាញញឹមឃើញធ្មេញ','នៅអង្គរវត្តមានរូបទេវតាជាង ១.៧៩៦ រូប។ ការសិក្សាមួយថា មានតែពីររូបប៉ុណ្ណោះដែលបង្ហាញធ្មេញ។ គ្មាននរណាដឹងមូលហេតុទេ។','រកមើលស្នាមញញឹមឃើញធ្មេញ។ សូមកុំប៉ះថ្ម។']},
+{id:'stone',x:-330,y:52,v:[-385,8,68],k:'t',
+ ja:['道の横の「図書館」','40km先の山から来た石','この石は、約40キロ先のクーレン山で切り出されました。お寺ぜんたいで、500万〜1,000万個。重いものは1つ1.5トン、小さな車くらいです。\nどうやって運んだ？ 人工の川にうかべて運んだ、と考える学者がいます。宇宙から撮った写真に、昔の川のあとが見つかったのです。','石と石のすき間。どれだけぴったり合っているか、見てください。'],
+ en:['The “library” by the path','Stones from a mountain 40 km away','These blocks were cut at Mount Kulen, about 40 km away. The temple used five to ten million of them, some weighing 1.5 tons, like a small car.\nHow did they get here? Some researchers say they floated down man-made canals. The clue was traces of old waterways in satellite pictures.','The joints. See how tightly the stones meet.'],
+ km:['បណ្ណាល័យ','ថ្មមកពីភ្នំគូលែន','ថ្មទាំងនេះយកមកពីភ្នំគូលែន ចម្ងាយប្រហែល ៤០ គីឡូម៉ែត្រ។ គេប្រើថ្មពី ៥ ទៅ ១០ លានដុំ។ អ្នកស្រាវជ្រាវខ្លះគិតថា គេដឹកតាមប្រឡាយទឹក។','មើលតំណរវាងថ្មនិងថ្ម។']},
+{id:'sun',x:-222,y:62,v:[-268,66,98],k:'f',
+ ja:['北の池','年に2回だけの、太陽の魔法','春分と秋分のころ、橋の正面に立つと、朝日がまん中の塔のてっぺんから昇ります。昼と夜の長さが同じになる、特別な日です。\n約900年前の人たちが、太陽の動きを読んでお寺の向きを決めた、と考えられています。大きな石の時計のようです。','池にうつる塔。風のない朝は、お寺が上下に2つ見えます。'],
+ en:['The north pool','Sun magic, twice a year','Around the spring and autumn equinox, stand on the causeway and the sun rises right on the tip of the central tower.\nPeople some 900 years ago seem to have read the sun and turned the temple to meet it, like a giant clock of stone.','The towers in the water. On a still morning you see two temples.'],
+ km:['ស្រះខាងជើង','ព្រះអាទិត្យរះលើកំពូលប្រាង្គ','ក្នុងមួយឆ្នាំពីរដង នៅថ្ងៃសមរាត្រី ព្រះអាទិត្យរះចំកំពូលប្រាង្គកណ្តាល ពេលមើលពីស្ពានខាងលិច។','ស្រមោលប្រាង្គក្នុងទឹក។']},
+{id:'ink',x:-75,y:-12,v:[-75,-12,180],r:1,k:'f',
+ ja:['十字の回廊','サムライが残した、祈りの文字','1632年のお正月。森本右近太夫という日本のサムライが、海をこえてここに来ました。そして柱に、筆で文字を書きました。\nはるかな海を渡り、仏像を4体おさめたこと。そして、父と母のための祈り。日本人はここを、お釈迦さまの聖地「祇園精舎」だと信じていたのです。','柱に残る、うすい墨の文字。今はとても見えにくいです。まねして書くのは絶対にだめ。'],
+ en:['The cross-shaped cloister','A samurai’s message in ink','New Year, 1632. A samurai named Morimoto Ukondayu crossed the sea from Japan and wrote on a pillar here with a brush.\nHe tells of the long voyage and of offering four Buddha statues, with prayers for his father and mother. Japanese pilgrims believed this was Jetavana, the Buddha’s own garden in India.','Faint black writing on a pillar. It is very hard to see now. Never add your own.'],
+ km:['ព្រះពាន់','សារពីសាមូរ៉ៃជប៉ុន','នៅឆ្នាំ ១៦៣២ សាមូរ៉ៃជប៉ុនម្នាក់ឈ្មោះ ម៉ូរីម៉ូតុ បានឆ្លងសមុទ្រមកទីនេះ។ គាត់សរសេរលើសសរដោយទឹកខ្មៅ ថាបានថ្វាយព្រះពុទ្ធរូបបួនអង្គ។','អក្សរខ្មៅព្រាលៗលើសសរ។ សូមកុំសរសេរបន្ថែម។']},
+{id:'echo',x:-75,y:24,v:[-75,24,0],r:1,k:'l',
+ ja:['こだまの部屋','胸をたたくと、石が答える','壁に背中をつけて、自分の胸を「トン」とたたいてください。\n手をたたいても、声を出しても、あまりひびきません。なのに胸の音だけは「ドーン」と部屋じゅうにひびく、と言われます。心がきれいな人ほどよくひびく、なんて話もあります。','すみっこに立って、胸を軽くトン。まわりの人にも、教えてあげてください。'],
+ en:['The Hall of Echoes','Tap your chest and the stones reply','Put your back to the wall and thump your chest.\nClapping or calling does little, they say, but your chest booms around the whole room. Some guides add that the purer your heart, the louder the echo.','A corner to stand in. One gentle thump, then teach the person next to you.'],
+ km:['បន្ទប់អេកូ','គោះទ្រូង ថ្មនឹងឆ្លើយតប','ឈរផ្អែកខ្នងនឹងជញ្ជាំង រួចគោះទ្រូងថ្នមៗ។ គេនិយាយថា សំឡេងនឹងលាន់ឮពេញបន្ទប់។','ឈរនៅជ្រុង ហើយគោះទ្រូងម្តង។']},
+{id:'milk',x:92,y:-48,v:[92,-48,270],r:1,k:'f',
+ ja:['東の回廊','神さまと悪魔の、すごい綱引き','長さ約49メートルの、石のマンガです。神さま88人と悪魔92人が、大きなヘビを綱にして引っぱり合っています。\nねらいは、飲めば死なない「命の水」。ヘビを巻いた山がぐるぐる回り、海はミルクのように白くなりました。山を下で支えるのは、カメに変身したヴィシュヌです。','まん中のカメ。そして、山の下でまっ二つになった魚も。'],
+ en:['The east gallery','Gods against demons: the great tug of war','This is a stone comic strip about 49 metres long. Some 88 gods and 92 demons pull on a giant snake.\nThe prize is a drink that makes you live forever. The snake spins a mountain, and the sea is churned white as milk. Holding it all up is Vishnu, turned into a turtle.','The turtle in the middle, and the fish torn in two beneath the mountain.'],
+ km:['ថែវខាងកើត','កូរសមុទ្រទឹកដោះ','ចម្លាក់ប្រវែងប្រហែល ៤៩ ម៉ែត្រ បង្ហាញទេវតា ៨៨ និងអសុរ ៩២ ទាញនាគ ដើម្បីរកទឹកអម្រឹត។ ព្រះវិស្ណុក្លាយជាអណ្តើកទ្រភ្នំ។','អណ្តើកនៅកណ្តាល។']},
+{id:'sky',x:0,y:0,v:[-108,0,90],k:'f',
+ ja:['中央の塔','天国への階段は、かたむき70度','上へ続く階段は、ほとんど壁です。神さまの国へ行くのは大変なこと、という意味だと言われます。\nこの塔の下には、深い穴があります。1934年に調べた時、宝はもう盗まれていました。でも、泥棒が見のがしたものが1つ。金の板が、静かに残っていたのです。','外の階段の急さ。上に行けない日もあります。肩とひざが隠れる服で。'],
+ en:['The central tower','A 70-degree stairway to heaven','These stairs are almost a wall. Reaching the land of the gods, people say, was never meant to be easy.\nA deep pit lies under the tower. When it was explored in 1934, thieves had already emptied it. But they had missed one thing: a deposit of gold leaf, still in its place.','How steep the old steps are. The top closes on some days. Cover shoulders and knees.'],
+ km:['ប្រាង្គកណ្តាល','ជណ្តើរទៅឋានសួគ៌ ៧០ ដឺក្រេ','ជណ្តើរចោតខ្លាំងដូចជញ្ជាំង។ ក្រោមប្រាង្គមានរណ្តៅជ្រៅ។ នៅឆ្នាំ ១៩៣៤ គេឃើញថាត្រូវចោរលួចអស់ ប៉ុន្តែនៅសល់សន្លឹកមាស។','ភាពចោតនៃជណ្តើរ។ សូមស្លៀកពាក់បិទស្មានិងជង្គង់។']},
+{id:'paint',x:18,y:-18,v:[18,-18,45],r:1,k:'f',
+ ja:['塔の中の壁','目に見えない、200の絵','あなたの目の前の壁に、絵があるかもしれません。でも、目では見えません。\n2014年、研究者が写真の色をコンピューターで強くすると、ゾウ、船、楽器をひく人たちがうかび上がりました。その数およそ200。だれが描いたのか、全部はわかっていません。','赤っぽい、うすいしみ。それは消えかけたゾウの足かもしれません。'],
+ en:['The walls inside','Two hundred paintings you cannot see','There may be a picture on the wall in front of you, but your eyes cannot see it.\nIn 2014, researchers boosted the colours in photographs by computer, and out came elephants, boats and musicians: about 200 paintings. Who made them all is still not certain.','A faint reddish stain. It might be the foot of a vanished elephant.'],
+ km:['ជញ្ជាំងខាងក្នុង','គំនូរ ២០០ ដែលមើលមិនឃើញ','នៅឆ្នាំ ២០១៤ អ្នកស្រាវជ្រាវប្រើកុំព្យូទ័រពង្រឹងពណ៌រូបថត ហើយឃើញគំនូរដំរី ទូក និងអ្នកលេងភ្លេង ប្រហែល ២០០។','ស្នាមក្រហមព្រាលៗលើជញ្ជាំង។']}
+];
+const arms=[...Array(8)].map((_,i)=>{const s=i<4?-1:1,j=i%4,y=26+j*17;return `<path d="M50 ${46+j*2} Q${50+s*22} ${50+j*7} ${50+s*(38-j*2)} ${y}"/><circle cx="${50+s*(38-j*2)}" cy="${y-4}" r="3.5"/>`}).join('');
+const ART={
+sea:'<path d="M50 88C30 78 34 66 48 60M50 88C70 78 66 66 52 60M50 62V34M50 34c-9-3-9-20 0-24 9 4 9 21 0 24M46 40C34 42 26 30 30 18c9 3 16 12 16 22M54 40c12 2 20-10 16-22-9 3-16 12-16 22M42 48C28 54 16 44 16 32c12 0 22 6 26 16M58 48c14 6 26-4 26-16-12 0-22 6-26 16M8 92q10-6 21 0t21 0 21 0 21 0"/>',
+arms:arms+'<circle cx="50" cy="26" r="8"/><path d="M43 18 50 4l7 14M42 38h16l-3 26H45zM45 64 41 94h18l-4-30"/>',
+smile:'<path d="M26 40c0 32 10 48 24 48s24-16 24-48M22 40C24 22 36 20 50 20s26 2 28 20zM30 22 34 6l8 12L50 2l8 16 8-12 4 16M35 50q6-5 11 0M54 50q5-5 11 0M50 52v10M37 68q13 4 26 0-3 12-13 12T37 68M43 70v7M50 71v9M57 70v7"/>',
+stone:'<path d="M6 80q12 10 22 0t22 0 22 0 22 0M14 70h72l-8 8H22zM28 42h44v28H28zM28 42l10-10h44L72 42M82 32v28l-10 10"/><circle cx="40" cy="52" r="2.5"/><circle cx="60" cy="52" r="2.5"/>',
+sun:'<path d="M50 38c-7 8-10 18-10 30h20c0-12-3-22-10-30M24 52c-5 6-7 10-7 18h14c0-8-2-12-7-18M76 52c-5 6-7 10-7 18h14c0-8-2-12-7-18M8 70h84M14 80h72M26 88h48M30 34a20 20 0 0 1 40 0M50 4v5M22 14l5 5M78 14l-5 5M12 38h6M88 38h-6"/>',
+ink:'<path d="M34 96V20h32v76M28 20h44M28 12h44M28 96h44M44 32h12M50 28v14M43 48h14M46 48q0 8-4 12M54 48v11M44 68h12M50 64v18M44 76l12 6M92 6 78 40l-5 14 9-12L96 9z"/>',
+echo:'<circle cx="50" cy="22" r="10"/><path d="M50 32v34M50 66 40 94M50 66l10 28M50 42 34 52l14-3M50 42l12 12M28 36q-9 14 0 28M18 28q-14 22 0 44M72 36q9 14 0 28M82 28q14 22 0 44"/>',
+milk:'<path d="M22 72c0-16 12-26 28-26s28 10 28 26zM78 66q14-6 16 2-2 8-16 4M28 72l-6 12h12l4-12M62 72l4 12h12l-6-12M22 70l-10 4M42 46 46 10h8l4 36M2 34q12-10 24 0t18 0q6-6 12 0 10 8 20 0t22 0M50 46v26M36 50l4 22M64 50l-4 22"/>',
+sky:'<path d="M50 4c-10 12-14 24-14 36h28C64 28 60 16 50 4M42 20h16M38 30h24M30 40h40v10H30zM30 50 12 94M70 50l18 44M27 58h46M24 66h52M20 75h60M16 85h68M12 94h76"/>',
+paint:'<path stroke-dasharray="7 5" d="M16 86V54c0-16 12-24 30-24 6-14 30-14 34 2 2 10 0 20 4 30 2 6 8 6 8 0M16 54Q8 60 8 70M30 86V68h18v18M62 86V62M74 56c-2 10-2 20 0 30H62M16 86h14M48 86h14M54 32c-6 10 0 24 10 22 8-2 8-14 4-22M72 58l12 2"/><circle cx="74" cy="36" r="2"/>'};
+const FIND={sea:'"Angkor Wat" moat',arms:'"Angkor Wat" Vishnu statue',smile:'"Angkor Wat" devata',stone:'"Angkor Wat" library',sun:'"Angkor Wat" sunrise reflection',ink:'"Angkor Wat" cruciform',echo:'"Angkor Wat" gallery interior',milk:'"Angkor Wat" churning ocean milk',sky:'"Angkor Wat" central tower',paint:'"Angkor Wat" bas-relief'};
+const art=id=>`<svg class="a" viewBox="0 0 100 100" aria-hidden="true">${ART[id]}</svg>`;
+
+let L='ja',cur=0,open=false,about=false,real=false,cam=null,anchor=null,got=new Set(),speaking=false,tts=null,lastFix=null,dragged=false,mapOn=false,inner=null,shot=null,pics=null,autoV=false,trail=[],lock=null;
+const framed=self.top!==self;
+try{L=localStorage.getItem('aw-lang')||L;got=new Set(JSON.parse(localStorage.getItem('aw-got')||'[]').filter(i=>S.some(s=>s.id===i)))}catch(e){}
+if(!UI[L])L='ja';
+const save=()=>{try{localStorage.setItem('aw-lang',L);localStorage.setItem('aw-got',JSON.stringify([...got]))}catch(e){}};
+const me={x:S[0].v[0],y:S[0].v[1],h:S[0].v[2],p:9}; let room=false, tween=null;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const dist=s=>Math.hypot(s.x-me.x,s.y-me.y), norm=a=>((a+540)%360)-180;
+
+// ---------- drawn scene
+const cv=$('cv'),g=cv.getContext('2d'); let W=0,H=0,F=1,hz=0;
+const NEAR=.6;
+function size(){const r=$('view').getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);F=Math.max(W/2/Math.tan(33*Math.PI/180)*(W>H?.62:1),260);draw()}
+const camPt=(x,y,z)=>{const a=me.h*Math.PI/180,dx=x-me.x,dy=y-me.y;return[dx*Math.cos(a)-dy*Math.sin(a),dx*Math.sin(a)+dy*Math.cos(a),z-1.7]};
+const scr=p=>[W/2+F*p[0]/p[1],hz-F*p[2]/p[1]];
+function poly(pts,col){const c=pts.map(p=>camPt(...p)),o=[];c.forEach((p,i)=>{const q=c[(i+1)%c.length],a=p[1]>NEAR,b=q[1]>NEAR;if(a)o.push(p);if(a!==b){const t=(NEAR-p[1])/(q[1]-p[1]);o.push([p[0]+t*(q[0]-p[0]),NEAR,p[2]+t*(q[2]-p[2])])}});
+ if(o.length<3)return;g.fillStyle=col;g.beginPath();o.forEach((p,i)=>{const s=scr(p);i?g.lineTo(...s):g.moveTo(...s)});g.closePath();g.fill()}
+const flat=(x1,x2,y1,y2,c,z=0)=>poly([[x1,y1,z],[x2,y1,z],[x2,y2,z],[x1,y2,z]],c);
+const wall=(x1,y1,x2,y2,z1,z2,c)=>poly([[x1,y1,z1],[x2,y2,z1],[x2,y2,z2],[x1,y1,z2]],c);
+function box(x1,x2,y1,y2,z1,z2,dark,lit,roof){
+ const f=[];if(me.x<x1)f.push([x1,y1,x1,y2,dark]);if(me.x>x2)f.push([x2,y1,x2,y2,lit]);if(me.y<y1)f.push([x1,y1,x2,y1,lit]);if(me.y>y2)f.push([x1,y2,x2,y2,lit]);
+ f.forEach(([a,b,c,d,col])=>{wall(a,b,c,d,z1,z2,col);const in1=2.5,mx=(x1+x2)/2,my=(y1+y2)/2,k=(v,m)=>v+Math.sign(m-v)*in1;poly([[a,b,z2],[c,d,z2],[k(c,mx),k(d,my),z2+2.2],[k(a,mx),k(b,my),z2+2.2]],roof)})}
+function pillars(x,y1,y2,z1,z2,step,c){for(let y=y1;y<y2;y+=step)wall(x,y,x,y+step*.55,z1,z2,c)}
+const PROF=[[0,1],[.14,1],[.16,.93],[.3,.96],[.32,.86],[.45,.87],[.47,.75],[.6,.73],[.62,.6],[.73,.55],[.75,.42],[.86,.33],[.88,.2],[.95,.12],[1,0]];
+function tower(x,y,z1,z2,r,c,c2){const p=camPt(x,y,z1);if(p[1]<4)return;const b=scr(p),t=scr(camPt(x,y,z2)),R=F*r/p[1],h=b[1]-t[1];
+ const side=(k,from)=>{g.beginPath();g.moveTo(b[0],b[1]);PROF.forEach(([u,w])=>g.lineTo(b[0]+k*R*w,b[1]-h*u));if(from)[...PROF].reverse().forEach(([u,w])=>g.lineTo(b[0]-R*w,b[1]-h*u));g.closePath();g.fill()};
+ g.fillStyle=c;side(1,true);g.fillStyle=c2;side(1,false);g.strokeStyle='#3b0f1d40';g.lineWidth=Math.max(.5,R*.03);[.15,.31,.46,.61,.74,.87].forEach((u,i)=>{const w=[.95,.9,.8,.66,.48,.26][i];g.beginPath();g.moveTo(b[0]-R*w,b[1]-h*u);g.lineTo(b[0]+R*w,b[1]-h*u);g.stroke()})}
+let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+const palms=[...Array(44)].map(()=>({x:-485+rnd()*330,y:(rnd()<.5?-1:1)*(70+rnd()*230),h:14+rnd()*12}));
+function palm(p){const c=camPt(p.x,p.y,0);if(c[1]<5)return;const b=scr(c),t=scr(camPt(p.x,p.y,p.h)),k=F/c[1],col=c[1]>220?'#a34550':c[1]>110?'#84303f':'#64202f';if(b[0]<-80||b[0]>W+80)return;
+ g.strokeStyle=g.fillStyle=col;g.lineWidth=Math.max(1,.6*k);g.beginPath();g.moveTo(...b);g.quadraticCurveTo(b[0]+k,(b[1]+t[1])/2,...t);g.stroke();g.lineWidth=Math.max(.8,.38*k);for(let i=0;i<13;i++){const a=i/13*6.283;g.beginPath();g.moveTo(...t);g.lineTo(t[0]+Math.cos(a)*3.1*k,t[1]+Math.sin(a)*2.7*k);g.stroke()}g.beginPath();g.arc(...t,1.9*k,0,7);g.fill()}
+function draw(){
+ if(!W)return;hz=H*.6+Math.tan(me.p*Math.PI/180)*F*.35;g.clearRect(0,0,W,H);
+ if(cam)return;
+ if(room)return inside();
+ const sky=g.createLinearGradient(0,0,0,hz);sky.addColorStop(0,'#d9566a');sky.addColorStop(.55,'#f58d6e');sky.addColorStop(1,'#ffd79a');g.fillStyle=sky;g.fillRect(0,0,W,H);
+ const rel=norm(91-me.h);if(Math.abs(rel)<75){const x=W/2+F*Math.tan(rel*Math.PI/180),y=hz-F*.17,r=F*.13;g.fillStyle='#ffe9b8';g.globalAlpha=.25;[2.6,1.7].forEach(k=>{g.beginPath();g.arc(x,y,r*k,0,7);g.fill()});g.globalAlpha=1;g.fillStyle='#fff3cf';g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+ g.fillStyle='#d9656a';g.beginPath();g.moveTo(0,H);for(let x=0;x<=W+8;x+=8){const a=me.h+Math.atan((x-W/2)/F)*57.3;g.lineTo(x,hz-F*(.022+.007*Math.sin(a*1.1)+.005*Math.sin(a*2.9+1)))}g.lineTo(W,H);g.fill();
+ g.fillStyle='#8f3440';g.fillRect(0,hz,W,H);
+ flat(-730,-540,-650,650,'#f3a07c');flat(-690,-570,-650,650,'#f8b58a');
+ flat(-254,-190,40,86,'#f8b58a');flat(-254,-190,-86,-40,'#f8b58a');
+ flat(-800,-120,-6,6,'#c9745f');
+ if(me.x>-735)[-7,7].forEach(y=>wall(-730,y,-130,y,.5,1.2,'#5e1a2b'));
+ const gate=()=>{const w=me.x<-510;wall(-510,-401,-510,401,0,4.5,'#7a2737');box(-516,-504,-118,118,0,8,'#6a2032','#9b3c48','#8a3040');pillars(w?-516.2:-503.8,-114,114,1.5,6,5,'#4a1524');[-20,0,20].forEach(y=>tower(-510,y,7,y?17:20,6,'#6a2032','#823043'));poly([[w?-516.4:-503.6,-3,0],[w?-516.4:-503.6,3,0],[w?-516.4:-503.6,3,6],[w?-516.4:-503.6,-3,6]],'#ffd79a')};
+ const temple=()=>{const far=me.x<-400,a=far?'#9c3f4e':'#7f2c3e',b=far?'#b25058':'#983d4b';
+  [[28,28],[28,-28],[0,0],[-28,28],[-28,-28]].forEach(([x,y])=>x||y?tower(x,y,30,52,8.5,a,b):tower(0,0,32,65,11,a,b));
+  box(-32,32,-32,32,14,32,a,b,'#a8485a');pillars(-32.2,-30,30,25,30,4,'#5a1b2c');
+  if(me.x<-60)for(const y of[-24,0,24])poly([[-40,y-3,14],[-40,y+3,14],[-32.4,y+2.4,25],[-32.4,y-2.4,25]],'#d07a68');
+  if(me.x<-60){box(-58,55,-52,52,0,15,a,b,'#a03f50');[-52,52].forEach(y=>tower(-56,y,15,26,6,a,b))}
+  if(me.x<-125){box(-122,92,-93,93,0,3,'#5a1b2c','#7a2838','#84303f');box(-120,90,-90,90,3,9.5,a,b,'#a03f50');pillars(-120.3,-87,87,3.6,8,5,'#4a1524');[-14,0,14].forEach(y=>tower(-120,y,9,y?15:17,5,a,b));poly([[-121,-2.5,2],[-121,2.5,2],[-121,2.5,8],[-121,-2.5,8]],'#ffd79a');poly([[-135,-5,0],[-135,5,0],[-122.5,4,3],[-122.5,-4,3]],'#d07a68')}};
+ if(me.x>-510)gate();
+ temple();
+ [48,-48].forEach(y=>{box(-352,-312,y-8,y+8,2,8,'#7f2c3e','#b25058','#a03f50');for(let i=0;i<8;i++){const x=-350+i*4.8,yy=me.y<y?y-8.1:y+8.1;wall(x,yy,x+2.4,yy,3,7,'#4a1524')}});
+ [...palms].sort((a,b)=>Math.hypot(b.x-me.x,b.y-me.y)-Math.hypot(a.x-me.x,a.y-me.y)).forEach(palm);
+ if(me.x<=-510)gate();
+}
+function inside(){ // a pillared hall around the visitor
+ g.fillStyle='#4a1524';g.fillRect(0,0,W,H);const X=me.x,Y=me.y;
+ const fl=g.createLinearGradient(0,hz,0,H);fl.addColorStop(0,'#c56a58');fl.addColorStop(1,'#6a2032');g.fillStyle=fl;g.fillRect(0,hz,W,H);
+ const R=26;[[X-R,Y-R,X-R,Y+R],[X+R,Y-R,X+R,Y+R],[X-R,Y-R,X+R,Y-R],[X-R,Y+R,X+R,Y+R]].forEach(w=>{wall(...w,0,6,'#f58d6e');wall(...w,0,.9,'#d9656a');wall(...w,4.6,6,'#7f2c3e')});
+ const ps=[];for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){if(Math.abs(i)<1&&Math.abs(j)<7||Math.abs(j)<1)continue;if((i+j)%2)continue;ps.push([X+i*4,Y+j*4])}
+ ps.sort((a,b)=>Math.hypot(b[0]-X,b[1]-Y)-Math.hypot(a[0]-X,a[1]-Y)).forEach(([x,y])=>{const p=camPt(x,y,0);if(p[1]<1.5)return;const b=scr(p),t=scr(camPt(x,y,5)),w=F*.42/p[1],n=Math.min(1,p[1]/24),c=n>.7?'#b25058':n>.4?'#8d3444':'#6a2032';
+  g.fillStyle=c;g.fillRect(b[0]-w,t[1],w*2,b[1]-t[1]);g.fillStyle='#ffd79a';g.globalAlpha=.28;g.fillRect(b[0]+w*.45,t[1],w*.55,b[1]-t[1]);g.globalAlpha=1;g.fillStyle=c;g.fillRect(b[0]-w*1.4,t[1],w*2.8,w*.9);g.fillRect(b[0]-w*1.4,b[1]-w*.9,w*2.8,w*.9)})}
+
+// ---------- markers
+$('marks').innerHTML=S.map((s,i)=>`<button data-i="${i}">${art(s.id)}<span><span></span><small></small></span></button>`).join('');
+const MB=[...$('marks').children];
+function marks(){
+ const T=UI[L],list=S.map((s,i)=>({s,i,d:dist(s)})).sort((a,b)=>a.d-b.d),used=[];let shown=0;
+ const p=camPt(S[cur].x,S[cur].y,0),nearCur=!real&&!tween;
+ MB.forEach(b=>b.hidden=true);
+ for(const {s,i,d} of list){
+  if(!real&&i===cur&&open)continue; if(shown>=5)break; if(room&&!real&&i!==cur&&d>140)continue;
+  const near=d<Math.max(25,real&&lastFix?Math.min(lastFix.acc,40):25);
+  let rel=norm(Math.atan2(s.x-me.x,s.y-me.y)*57.2958-me.h); if(near&&d<8)rel=norm(s.v[2]-me.h);
+  if(Math.abs(rel)>50)continue;
+  const x=W/2+F*Math.tan(rel*Math.PI/180); if(x<-20||x>W+20)continue;
+  const b=MB[i];b.hidden=false;b.classList.toggle('near',near);b.children[1].children[0].textContent=s[L][0];b.children[1].children[1].textContent=near?T.here:Math.round(d/5)*5+' '+T.m;
+  const w=b.offsetWidth,xx=Math.max(6,Math.min(W-w-6,x-w/2));let y=hz-Math.max(60,150-d*.15);
+  for(let k=0;k<9;k++){if(used.some(u=>Math.abs(u[1]-y)<56&&xx<u[0]+u[2]+4&&u[0]<xx+w+4))y-=58;else break}
+  if(y<44){b.hidden=true;continue}
+  used.push([xx,y,w]);shown++;b.style.transform=`translate(${xx}px,${y}px)`}
+ const gh=$('ghost');gh.hidden=!open||!!tween||!!shot;if(!gh.hidden){const gw=Math.min(W*.62,H*.74,320);gh.style.width=gw+'px';const rel=norm((real?Math.atan2(S[cur].x-me.x,S[cur].y-me.y)*57.2958:S[cur].v[2])-me.h);if(Math.abs(rel)>65)gh.hidden=true;else gh.style.transform=`translate(${W/2+F*Math.tan(rel*Math.PI/180)-gw/2}px,${Math.max(44,Math.min(H-gw-6,hz-gw*.8))}px)`}
+ $('dir').textContent=T.dirs[Math.round(((me.h%360)+360)%360/45)%8]+(dragged||real?'':'・'+T.drag);
+}
+function drawMap(){const m=$('map');m.hidden=!mapOn;if(!mapOn)return;const T=UI[L],inn=inner??(me.x>-160),V=m.getBoundingClientRect(),
+ [y0,y1,x0,x1]=inn?[-105,105,-150,110]:[-250,250,-800,130],k=Math.max((y1-y0)/V.width,(x1-x0)/(V.height-70)),w=V.width*k,h=V.height*k,vx=-(y0+y1)/2-w/2,vy=-x1-8*k,f=14*k;
+ const R=(a,b,c,d,col)=>`<rect x="${-d}" y="${-b}" width="${d-c}" height="${b-a}" fill="${col}"/>`;
+ const pin=(s,i)=>{const X=-s.y+(s.id==='smile'?26:0),Y=-s.x,g=got.has(s.id),r=15*k,rt=s.id!=='arms'&&(X>0||s.id==='sea');return `<g data-i="${i}"><circle cx="${X}" cy="${Y}" r="${r*1.5}" fill="transparent"/><circle cx="${X}" cy="${Y}" r="${r}" fill="${g?'#ffc42e':'#3b0f1d'}" ${i===cur?`stroke="#fff1e6" stroke-width="${2.5*k}"`:''}/><svg class="a" x="${X-r*.75}" y="${Y-r*.75}" width="${r*1.5}" height="${r*1.5}" viewBox="0 0 100 100" color="${g?'#3b0f1d':'#fff1e6'}" style="stroke-width:5">${ART[s.id]}</svg><text x="${X+(rt?1:-1)*r*1.3}" y="${Y+f*.35}" text-anchor="${rt?'start':'end'}" font-size="${f}" fill="#fff1e6" stroke="#5e1a2b" stroke-width="${3*k}" paint-order="stroke">${esc(s[L][0])}</text></g>`};
+ const o=S.map((s,i)=>({s,i})).filter(q=>inn?q.s.x>-160:q.s.x<-160),a=me.h*Math.PI/180,X=-me.y,Y=-me.x,q=16*k;
+ // facing east is up on this map, so east = up and north = left
+ const dir=(d,l)=>[X-Math.cos(a+d)*l,Y-Math.sin(a+d)*l];
+ m.innerHTML=`<svg viewBox="${vx} ${vy} ${w} ${h}">${R(-730,-540,-650,650,'#f3a07c')}${R(-760,-120,-6,6,'#d98a6e')}${R(-516,-504,-401,401,'#5e1a2b')}${R(-522,-498,-118,118,'#5e1a2b')}${R(-254,-190,40,86,'#f8b58a')}${R(-254,-190,-86,-40,'#f8b58a')}${R(-352,-312,40,56,'#5e1a2b')}${R(-352,-312,-56,-40,'#5e1a2b')}${R(-120,90,-93,93,'#5e1a2b')}${R(-108,78,-81,81,'#a8485a')}${R(-58,55,-52,52,'#5e1a2b')}${R(-50,47,-44,44,'#a8485a')}${R(-32,32,-32,32,'#5e1a2b')}${inn?'':`<text x="0" y="${-15+f*.35}" text-anchor="middle" font-size="${f}" fill="#fff1e6">${T.hall}</text>`}`
+ +(trail.length>1?`<polyline points="${trail.map(p=>-p[1]+','+-p[0]).join(' ')}" fill="none" stroke="#fff1e6" stroke-width="${3*k}" stroke-dasharray="${k} ${6*k}" stroke-linecap="round"/>`:'')
+ +o.map(q=>pin(q.s,q.i)).join('')
+ +`<path d="M${X} ${Y}L${dir(-.5,q*2.6)}L${dir(.5,q*2.6)}Z" fill="#4fd8e8" opacity=".5"/><circle cx="${X}" cy="${Y}" r="${q*.6}" fill="#4fd8e8" stroke="#fff" stroke-width="${3*k}"/><text x="${X}" y="${Y+q*1.9}" text-anchor="middle" font-size="${f}" font-weight="700" fill="#bff6ff" stroke="#3b0f1d" stroke-width="${3*k}" paint-order="stroke">${T.you}</text></svg><button data-z>${inn?T.all:T.inn}</button>`}
+let queued=false;const paint=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;draw();marks();drawMap()})};
+
+// ---------- text panel
+const att=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const SRC=[['Wikipedia: Angkor Wat','https://en.wikipedia.org/wiki/Angkor_Wat'],['Lonely Planet: Angkor Wat','https://www.lonelyplanet.com/articles/cambodia-famous-temple-angkor-wat-info'],['World Monuments Fund: Churning gallery','https://wmf.org/node/13852'],['中尾芳治（京都府埋蔵文化財論集）','https://www.kyotofu-maibun.or.jp/data/kankou/kankou-pdf/ronsyuu6/35nakao.pdf'],['Scientific American: hidden paintings','https://www.scientificamerican.com/article/angkor-wat-s-hidden-paintings-revealed-with-digital-technique/'],['Sounds of Angkor','https://soundsofangkor.org/english/dance-theater/the-jesters-of-angkor'],['Devata inventory','https://www.devata.org/?p=670'],['Phnom Penh Post: Hall of Echoes','https://phnompenhpost.com/national/architecture-angkor-wat'],['Cambodianess: staircases','https://cambodianess.com/article/the-special-engineering-behind-the-angkor-wat-staircases']];
+function panel(){
+ const T=UI[L],s=S[cur],t=s[L];document.documentElement.lang=L;$('name').textContent=T.name;document.title=T.name;
+ $('lang').innerHTML=[['ja','日本語'],['en','EN'],['km','ខ្មែរ']].map(([k,n])=>`<button data-l="${k}" aria-pressed="${k===L}">${n}</button>`).join('');
+ $('route').innerHTML=S.map((q,i)=>`<button data-i="${i}" class="${got.has(q.id)?'got':''}" aria-current="${i===cur}" aria-label="${esc(q[L][0])}">${art(q.id)}</button>`).join('');
+ const at=!real&&!tween&&Math.hypot(s.v[0]-me.x,s.v[1]-me.y)<3;
+ const foot=`<div class="foot"><span>${T.got(got.size)}</span><button data-a="about">${T.about}</button></div>`;
+ $('sheet').innerHTML='<div>'+(shot?`<img class="shot" src="${shot.url}" alt=""><p>${T.how}</p><p class="where">${T.priv}</p><div class="acts"><button class="go" data-a="send">${T.send}</button><button class="sec" data-a="snap">${T.again}</button><button class="sec" data-a="shut">${T.back}</button></div>`
+ :pics?`<h2>${esc(S[pics.i][L][0])}</h2>`+(pics.err?`<p>${T.err}</p>`:!pics.list?`<p>${T.load}</p><div class="wait"><i></i></div>`:pics.list.length?`<div class="pics">${pics.list.map(p=>`<figure><img loading="lazy" src="${att(p.src)}" alt=""><figcaption>${att(p.by)} · ${att(p.lic)} · <a href="${att(p.link)}" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption></figure>`).join('')}</div>`:`<p>${T.none}</p>`)+`<div class="acts"><button class="go" data-a="shut">${T.back}</button></div>`:about?`<h2>${T.about}</h2><p>${T.a1}</p><p>${T.a2}</p><p>${T.a3}</p><b>${T.src}</b><ul>${SRC.map(([n,u])=>`<li><a href="${u}" target="_blank" rel="noopener">${n}</a></li>`).join('')}</ul><div class="acts"><button class="go" data-a="about">${T.back}</button></div>`:
+ `<p class="where">${esc(t[0])}${open?'・'+T.kind[s.k]:''}</p><h2>${esc(t[1])}</h2>`+(open?t[2].split('\n').map(p=>`<p>${esc(p)}</p>`).join('')+`<div class="find"><b>${T.find}</b>${esc(t[3])}</div><div class="acts"><button class="go" data-a="next">${T.next}</button>${tts||self.speechSynthesis?`<button class="sec" data-a="voice">${speaking?T.stop:T.voice}</button>`:''}<button class="sec" data-a="pics">${T.pics}</button></div>${foot}`:
+ `<div class="acts"><button class="go" data-a="${real||at?'hear':'walk'}">${real||at?T.hear:T.walk}</button><button class="sec" data-a="real">${real?T.home:T.real}</button><button class="sec" data-a="pics">${T.pics}</button></div>${foot}`))+'</div>';
+ const c=$('route').children[cur],r=$('route');r.scrollLeft=c.offsetLeft-r.offsetLeft-r.clientWidth/2+24;
+ $('bMap').textContent=mapOn?T.mapx:T.map;$('bPic').textContent=T.pic;requestAnimationFrame(()=>{size();marks();drawMap()})}
+let msgT;const say=m=>{$('msg').textContent=m;$('msg').hidden=false;clearTimeout(msgT);msgT=setTimeout(()=>$('msg').hidden=true,9000)};
+function hear(){open=true;shot=pics=null;mapOn=false;got.add(S[cur].id);save();$('ghost').innerHTML=art(S[cur].id);panel();$('sheet').scrollTop=0}
+function hush(){speaking=false;try{tts&&tts.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
+// ---------- ask with a photo
+function snap(){if(framed){say(UI[L].noframe);return}hush();const v=$('cam');if(cam&&v.videoWidth)ask(v,v.videoWidth,v.videoHeight);else $('pic').click()}
+async function ask(src,w,h){const k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+ const mine=shot={url:c.toDataURL('image/jpeg',.85)};c.toBlob(b=>{mine.file=new File([b],'angkor.jpg',{type:'image/jpeg'})},'image/jpeg',.85);about=false;pics=null;panel();$('sheet').scrollTop=0}
+async function send(){const T=UI[L];let near='';if(real&&lastFix&&anchor&&!anchor[0]&&!anchor[1]){const b=[...S].sort((p,q)=>dist(p)-dist(q))[0];if(dist(b)<150)near=b[L][0]}
+ const d={files:[shot.file],text:T.q(near)};if(!shot.file||!navigator.canShare||!navigator.canShare(d)){say(T.noshare);return}try{await navigator.share(d)}catch(e){if(e.name!=='AbortError')say(T.noshare)}}
+// ---------- free photos from Wikimedia Commons
+async function gallery(){if(framed){say(UI[L].noframe);return}hush();const here=real&&lastFix&&anchor&&!anchor[0]&&!anchor[1]&&!open,mine=pics={i:cur};open=false;about=false;shot=null;panel();$('sheet').scrollTop=0;
+ const p=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'640',iiextmetadatafilter:'LicenseShortName|Artist'});
+ if(here){p.set('generator','geosearch');p.set('ggsnamespace','6');p.set('ggsradius','50');p.set('ggslimit','20');p.set('ggscoord',(C.lat+me.y/MLAT).toFixed(5)+'|'+(C.lon+me.x/MLON).toFixed(5))}
+ else{p.set('generator','search');p.set('gsrnamespace','6');p.set('gsrlimit','20');p.set('gsrsearch',FIND[S[cur].id])}
+ try{const j=await(await fetch('https://commons.wikimedia.org/w/api.php?'+p)).json();if(j.error)throw 0;const txt=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim().slice(0,60);
+  mine.list=(j.query&&j.query.pages||[]).sort((a,b)=>(a.index||0)-(b.index||0)).map(q=>({q,f:q.imageinfo&&q.imageinfo[0]})).filter(x=>x.f&&x.f.mime==='image/jpeg'&&/^https:\/\/upload\.wikimedia\.org\//.test(x.f.thumburl||'')&&/^https:\/\/commons\.wikimedia\.org\//.test(x.f.descriptionurl||'')).map(({q,f})=>({src:f.thumburl,link:f.descriptionurl,by:txt(f.extmetadata&&f.extmetadata.Artist&&f.extmetadata.Artist.value)||'?',lic:txt(f.extmetadata&&f.extmetadata.LicenseShortName&&f.extmetadata.LicenseShortName.value)||'?'})).slice(0,12)}catch(e){mine.err=1}
+ if(pics===mine)panel()}
+$('pic').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{ask(i,i.naturalWidth,i.naturalHeight);URL.revokeObjectURL(u)};i.onerror=()=>{URL.revokeObjectURL(u);say(UI[L].err)};i.src=u};
+function go(i,then){hush();shot=pics=null;open=false;about=false;cur=i;if(real){panel();return}
+ const [x,y,h]=S[i].v,a={...me},dh=norm(h-me.h),d=Math.hypot(x-me.x,y-me.y),indoor=!!S[i].r,ms=calm?0:Math.min(2600,700+d*4),t0=performance.now();
+ if(!indoor)room=false;
+ const id=tween={};const step=()=>{if(tween!==id)return;const k=ms?Math.min(1,(performance.now()-t0)/ms):1,e=k<.5?2*k*k:1-(2-2*k)**2/2;me.x=a.x+(x-a.x)*e;me.y=a.y+(y-a.y)*e;me.h=a.h+dh*e;me.p=a.p+(9-a.p)*e;if(indoor&&k>.55)room=true;
+  if(k<1){draw();marks();drawMap();requestAnimationFrame(step)}else{tween=null;me.h=((h%360)+360)%360;room=indoor;then?then():panel()}};panel();step()}
+async function voice(){if(speaking){hush();autoV=false;panel();return}autoV=true;const t=S[cur][L],txt=t[1]+'。\n'+t[2]+'\n'+t[3];if(!txt)return;speaking=true;panel();const done=()=>{if(speaking){speaking=false;panel()}};
+ if(tts)try{await tts.speak(txt,{language:L});done();return}catch(e){if(!speaking)return}
+ if(self.speechSynthesis){const u=new SpeechSynthesisUtterance(txt);u.lang={ja:'ja-JP',en:'en-US',km:'km-KH'}[L];u.rate=.95;u.onend=u.onerror=done;speechSynthesis.speak(u)}else done()}
+
+// ---------- on site: GPS, compass, camera
+let watch=null;const heard=new Set();const awake=async()=>{try{if(real&&navigator.wakeLock&&document.visibilityState==='visible')lock=await navigator.wakeLock.request('screen')}catch(e){}};document.addEventListener('visibilitychange',awake);
+function fix(p){const c=p.coords,mx=(c.longitude-C.lon)*MLON,my=(c.latitude-C.lat)*MLAT,d=Math.hypot(mx,my);
+ if(!lastFix){if(d>3000){anchor=[mx+745,my];say(UI[L].far(Math.round(d/1000)))}else{anchor=[0,0];say(UI[L].ok(Math.round(c.accuracy)))}}
+ lastFix={acc:c.accuracy};me.x=mx-anchor[0];me.y=my-anchor[1];
+ const l=trail[trail.length-1];if(c.accuracy<40&&(!l||Math.hypot(l[0]-me.x,l[1]-me.y)>4)){trail.push([me.x,me.y]);if(trail.length>600)trail.shift()}
+ let b=0;S.forEach((s,i)=>{if(dist(s)<dist(S[b]))b=i});const s=S[b],came=dist(s)<Math.max(20,Math.min(c.accuracy,35))&&!heard.has(s.id);
+ if(came&&!shot&&!pics&&!about){heard.add(s.id);hush();cur=b;hear();say(UI[L].arr(s[L][0]));try{navigator.vibrate&&navigator.vibrate([80,60,80])}catch(e){}if(autoV)voice()}
+ else if(!open&&!shot&&!pics&&!about&&b!==cur){cur=b;panel()}
+ paint()}
+function turn(e){if(!real)return;const r=Math.PI/180,a=(e.alpha||0)*r,b=(e.beta||0)*r,c=(e.gamma||0)*r;let h;
+ if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;
+ else if(e.absolute||e.type==='deviceorientationabsolute')h=Math.atan2(-Math.cos(a)*Math.sin(c)-Math.sin(a)*Math.sin(b)*Math.cos(c),-Math.sin(a)*Math.sin(c)+Math.cos(a)*Math.sin(b)*Math.cos(c))/r;
+ else return;
+ me.h+=norm(h-me.h)*.2;const p=Math.asin(Math.max(-1,Math.min(1,-Math.cos(b)*Math.cos(c))))/r;me.p+=(Math.max(-40,Math.min(40,p))-me.p)*.2;paint()}
+async function start(){
+ if(framed||!navigator.geolocation||!self.isSecureContext){say(UI[L].noframe);return}
+ try{if(self.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
+ addEventListener('deviceorientationabsolute',turn);addEventListener('deviceorientation',turn);
+ real=true;room=false;open=false;shot=pics=null;lastFix=null;trail=[];heard.clear();hush();awake();
+ watch=navigator.geolocation.watchPosition(fix,()=>{if(!lastFix){stopReal();say(UI[L].nogps)}},{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+ try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});if(!real){st.getTracks().forEach(t=>t.stop());return}cam=st;$('cam').srcObject=st;$('cam').hidden=false;await $('cam').play()}catch(e){if(real)say(UI[L].nocam)}
+ panel()}
+function stopReal(){real=false;trail=[];try{lock&&lock.release()}catch(e){}lock=null;if(watch!=null)navigator.geolocation.clearWatch(watch);removeEventListener('deviceorientationabsolute',turn);removeEventListener('deviceorientation',turn);if(cam)cam.getTracks().forEach(t=>t.stop());cam=null;$('cam').hidden=true;go(cur)}
+
+// ---------- events
+$('lang').onclick=e=>{const b=e.target.closest('[data-l]');if(b){hush();L=b.dataset.l;save();panel()}};
+$('route').onclick=e=>{const b=e.target.closest('[data-i]');if(b)go(+b.dataset.i)};
+$('marks').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const i=+b.dataset.i;if(real){cur=i;open=false;about=false;shot=pics=null;if(b.classList.contains('near'))hear();else panel()}else i===cur?hear():go(i,hear)};
+$('sheet').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+ if(a==='snap')snap();if(a==='send')send();if(a==='pics')gallery();if(a==='shut'){hush();shot=pics=null;panel()}if(a==='walk')go(cur,hear);if(a==='hear')hear();if(a==='next')go((cur+1)%S.length);if(a==='voice')voice();if(a==='about'){about=!about;panel()}if(a==='real')real?stopReal():start()};
+$('bMap').onclick=()=>{mapOn=!mapOn;inner=null;if(mapOn){hush();open=false;shot=pics=null}panel()};$('bPic').onclick=snap;
+$('map').onclick=e=>{if(e.target.closest('[data-z]')){inner=!(inner??(me.x>-160));drawMap();return}const b=e.target.closest('[data-i]');if(b)go(+b.dataset.i)};
+let dr=null;const vw=$('view');
+vw.onpointerdown=e=>{if(e.target.closest('button,#map')||tween)return;dr=[e.clientX,e.clientY,me.h,me.p];vw.setPointerCapture(e.pointerId)};
+vw.onpointermove=e=>{if(!dr||real&&cam)return;dragged=true;me.h=(dr[2]-(e.clientX-dr[0])/F*57.3+360)%360;me.p=Math.max(-15,Math.min(45,dr[3]+(e.clientY-dr[1])*.15));paint()};
+vw.onpointerup=vw.onpointercancel=()=>dr=null;
+addEventListener('keydown',e=>{if(real||tween||e.target.closest('button,a'))return;const k={ArrowLeft:-6,ArrowRight:6}[e.key];if(k){dragged=true;me.h=(me.h+k+360)%360;paint()}});
+const ro=new ResizeObserver(()=>{size();marks();drawMap()});ro.observe(vw);
+panel();
+if(!framed&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if(self.claude&&claude.use)claude.use('tts').then(t=>{if(t){tts=t;if(open)panel()}}).catch(()=>{});
+}
+</script></body></html>
